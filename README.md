@@ -229,7 +229,7 @@ matches (the test fails when the README drifts).
 
 | Tool | Description |
 | --- | --- |
-| `ingredient_create` | Create a standalone ingredient. Note: the API only shows ingredients attached to a visible recipe's steps, so prefer creating ingredients inside a recipe (recipe_create/update); use ingredient_patch/delete on recipe ingredients. Returns the created ingredient. |
+| `ingredient_create` | Unsupported — always returns an error: Tandoor's API cannot create step-linked ingredients, so this would create a standalone row that is invisible and undeletable via the API. Use recipe_add_ingredients, step_update, or recipe_update to add ingredients to a recipe's steps. |
 | `ingredient_delete` | Delete an ingredient. Fails if it is still in use. |
 | `ingredient_get` | Get a single ingredient by ID (includes its food, unit, and amount). |
 | `ingredient_list` | List ingredients. Filter by recipe, food, or space. Use all=true for the full set; jq projects fields to keep output small. |

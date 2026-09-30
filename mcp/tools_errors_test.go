@@ -97,3 +97,46 @@ func TestAllToolsMissingArgs(t *testing.T) {
 		require.True(t, res.IsError, "tool %s: expected error result with missing args", tool.Name)
 	}
 }
+
+// TestIngredientCreateRejected verifies the orphan-ingredient guard:
+// ingredient_create must return an explanatory error without issuing any
+// write request (Tandoor's API can only create standalone, step-less
+// ingredient rows, which are invisible and undeletable via the API).
+func TestIngredientCreateRejected(t *testing.T) {
+	var writes int
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if r.Method != http.MethodGet {
+			writes++
+		}
+		w.Header().Set("Content-Type", "application/json")
+		w.WriteHeader(http.StatusNoContent)
+	}))
+	t.Cleanup(server.Close)
+
+	c, err := tandoor.NewClient(server.URL)
+	require.NoError(t, err)
+	s := NewServer(c, nil)
+	mc, err := client.NewInProcessClient(s)
+	require.NoError(t, err)
+
+	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
+	defer cancel()
+	require.NoError(t, mc.Start(ctx))
+	initReq := mcpgo.InitializeRequest{}
+	initReq.Params.ProtocolVersion = mcpgo.LATEST_PROTOCOL_VERSION
+	initReq.Params.ClientInfo = mcpgo.Implementation{Name: "tandoor-mcp-guard", Version: "0.0.0"}
+	_, err = mc.Initialize(ctx, initReq)
+	require.NoError(t, err)
+
+	req := mcpgo.CallToolRequest{}
+	req.Params.Name = "ingredient_create"
+	req.Params.Arguments = map[string]any{"food_id": float64(1030), "unit_id": float64(20), "amount": float64(1)}
+	res, err := mc.CallTool(ctx, req)
+	require.NoError(t, err)
+	require.True(t, res.IsError, "expected an error result, got %v", res.Content)
+	require.Equal(t, 0, writes, "guard must not issue any write request")
+	text, ok := res.Content[0].(mcpgo.TextContent)
+	require.True(t, ok)
+	require.Contains(t, text.Text, "unsupported")
+	require.Contains(t, text.Text, "step")
+}

@@ -2,6 +2,7 @@ package mcp
 
 import (
 	"context"
+	"errors"
 	"fmt"
 
 	mcpgo "github.com/mark3labs/mcp-go/mcp"
@@ -98,18 +99,21 @@ func registerIngredientTools(d *deps) []toolDef {
 		return i, nil
 	}
 
+	// ingredient_create is rejected without writing: Tandoor's Ingredient
+	// serializer has no `step` field, so POST /api/ingredient/ can only
+	// create standalone (step=NULL) rows. Those rows are invisible to every
+	// ingredient API action (list/retrieve/patch/delete are filtered to
+	// ingredients reachable through a recipe step) and can never be deleted
+	// through the API. The write fields stay declared so calls shaped like
+	// the old tool still reach the handler and get the explanatory error
+	// instead of a schema complaint.
+	standaloneErr := errors.New("ingredient_create is unsupported: Tandoor's API cannot create step-linked ingredients (the endpoint has no step field), so an ingredient created this way is a standalone row that no API endpoint can see or delete. Add the ingredient to a recipe instead: recipe_add_ingredients (append to a step), step_update (send the step's full ingredients list), or recipe_update (full steps payload with complete ingredient objects)")
 	ingCreateOpts := append([]mcpgo.ToolOption{
-		mcpgo.WithDescription("Create a standalone ingredient. Note: the API only shows ingredients attached to a visible recipe's steps, so prefer creating ingredients inside a recipe (recipe_create/update); use ingredient_patch/delete on recipe ingredients. Returns the created ingredient."),
+		mcpgo.WithDescription("Unsupported — always returns an error: Tandoor's API cannot create step-linked ingredients, so this would create a standalone row that is invisible and undeletable via the API. Use recipe_add_ingredients, step_update, or recipe_update to add ingredients to a recipe's steps."),
 	}, ingredientWriteFields...)
 	ingCreate := mcpgo.NewTool("ingredient_create", ingCreateOpts...)
 	ingCreateHandler := func(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
-		i, err := buildIngredient(0, req, true)
-		if err != nil {
-			return errResult(err), nil
-		}
-		return runWrite(func() (any, error) {
-			return d.Tandoor.Ingredients().Create(ctx, i)
-		})
+		return errResult(standaloneErr), nil
 	}
 
 	ingUpdateOpts := append([]mcpgo.ToolOption{

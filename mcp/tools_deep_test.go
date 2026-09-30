@@ -123,6 +123,12 @@ func TestAllToolsWithFullArgs(t *testing.T) {
 			require.Truef(t, res.IsError, "tool %s without FDC should error", tool.Name)
 			continue
 		}
+		if tool.Name == "ingredient_create" {
+			// Client-side rejection: Tandoor cannot create step-linked
+			// ingredients, so the tool always errors.
+			require.Truef(t, res.IsError, "tool %s should report the client-side rejection", tool.Name)
+			continue
+		}
 		require.Falsef(t, res.IsError, "tool %s with full args: %s", tool.Name, resultText(t, res))
 	}
 }

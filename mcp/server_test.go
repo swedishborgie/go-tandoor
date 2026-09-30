@@ -343,6 +343,9 @@ func TestAllToolsRespond(t *testing.T) {
 	// The FDC tools require a real FDC API instance; the in-process test has
 	// no FDC client, so they are expected to return a configuration error.
 	fdcSkip := map[string]bool{"fdc_search": true, "fdc_get_food": true, "food_fdc_attach": true, "food_prepare": true}
+	// Tools rejected client-side before any write (Tandoor cannot create
+	// step-linked ingredients, so ingredient_create always errors).
+	rejected := map[string]bool{"ingredient_create": true}
 	ctx, cancel := context.WithTimeout(context.Background(), 10*time.Second)
 	defer cancel()
 	listRes, err := c.ListTools(ctx, mcpgo.ListToolsRequest{})
@@ -384,6 +387,12 @@ func TestAllToolsRespond(t *testing.T) {
 		if fdcSkip[tool.Name] {
 			res := callTool(t, c, tool.Name, args)
 			require.Truef(t, res.IsError, "tool %s should report FDC not configured", tool.Name)
+			continue
+		}
+
+		if rejected[tool.Name] {
+			res := callTool(t, c, tool.Name, args)
+			require.Truef(t, res.IsError, "tool %s should report the client-side rejection", tool.Name)
 			continue
 		}
 
