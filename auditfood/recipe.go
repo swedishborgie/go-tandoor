@@ -4,6 +4,8 @@ import (
 	"context"
 	"encoding/json"
 	"fmt"
+	"sort"
+	"strconv"
 
 	"github.com/swedishborgie/go-tandoor"
 	"github.com/swedishborgie/go-tandoor/detector"
@@ -206,15 +208,39 @@ func otherRecipes(ctx context.Context, c *tandoor.Client, foodID, recipeID int) 
 
 // parseFoodProperties normalizes the recipe's raw food_properties into
 // verification rows. Entries carry a type ref (id or object), a possibly
-// null total_value, and a food_values map.
+// null total_value, and a food_values map. Tandoor returns food_properties
+// as an object keyed by property type ID (e.g. {"8": {...}}); a plain list
+// of entries is tolerated as well.
 func parseFoodProperties(v any, typeNames map[int]string, servings int) []RecipeAuditProperty {
 	rows := []RecipeAuditProperty{}
-	entries, _ := v.([]any)
-	for _, e := range entries {
-		m, ok := e.(map[string]any)
-		if !ok {
-			continue
+	var entries []map[string]any
+	switch x := v.(type) {
+	case map[string]any:
+		keys := make([]string, 0, len(x))
+		for k := range x {
+			keys = append(keys, k)
 		}
+		sort.Strings(keys)
+		for _, k := range keys {
+			e, ok := x[k].(map[string]any)
+			if !ok {
+				continue
+			}
+			if _, has := e["type"]; !has {
+				if id, err := strconv.Atoi(k); err == nil {
+					e["type"] = id
+				}
+			}
+			entries = append(entries, e)
+		}
+	case []any:
+		for _, e := range x {
+			if m, ok := e.(map[string]any); ok {
+				entries = append(entries, m)
+			}
+		}
+	}
+	for _, m := range entries {
 		row := RecipeAuditProperty{TypeID: idref.AsAnyID(m["type"])}
 		row.Name = typeNames[row.TypeID]
 

@@ -54,3 +54,48 @@ func TestUnitIDFromRef(t *testing.T) {
 		}
 	}
 }
+
+func TestParseFoodPropertiesDictShape(t *testing.T) {
+	// Tandoor returns food_properties as an object keyed by property type ID.
+	v := map[string]any{
+		"8": map[string]any{"name": "Calories", "total_value": 1377.0, "unit": "kcal", "food_values": map[string]any{"1030": map[string]any{"value": 1200.0}}},
+		"5": map[string]any{"name": "Proteins", "total_value": nil},
+	}
+	typeNames := map[int]string{8: "Calories", 5: "Proteins"}
+	rows := parseFoodProperties(v, typeNames, 4)
+	if len(rows) != 2 {
+		t.Fatalf("got %d rows, want 2", len(rows))
+	}
+	// rows sorted by key: 5 (Proteins) first
+	if rows[0].TypeID != 5 || rows[0].Name != "Proteins" || !rows[0].MissingValue {
+		t.Errorf("row 0 = %+v, want Proteins missing_value", rows[0])
+	}
+	if rows[1].TypeID != 8 || rows[1].Name != "Calories" || rows[1].TotalValue == nil || *rows[1].TotalValue != 1377.0 {
+		t.Errorf("row 1 = %+v, want Calories 1377", rows[1])
+	}
+	if rows[1].PerServing == nil || *rows[1].PerServing != 344.25 {
+		t.Errorf("per_serving = %v, want 344.25", rows[1].PerServing)
+	}
+}
+
+func TestParseFoodPropertiesListShape(t *testing.T) {
+	v := []any{
+		map[string]any{"type": 8, "total_value": 400.0},
+	}
+	rows := parseFoodProperties(v, map[int]string{8: "Calories"}, 2)
+	if len(rows) != 1 || rows[0].TypeID != 8 || rows[0].TotalValue == nil || *rows[0].TotalValue != 400.0 {
+		t.Fatalf("got %+v", rows)
+	}
+	if rows[0].PerServing == nil || *rows[0].PerServing != 200.0 {
+		t.Errorf("per_serving = %v, want 200", rows[0].PerServing)
+	}
+}
+
+func TestParseFoodPropertiesNil(t *testing.T) {
+	if rows := parseFoodProperties(nil, nil, 4); len(rows) != 0 {
+		t.Fatalf("got %d rows, want 0", len(rows))
+	}
+	if rows := parseFoodProperties(map[string]any{}, nil, 4); len(rows) != 0 {
+		t.Fatalf("empty map: got %d rows, want 0", len(rows))
+	}
+}
