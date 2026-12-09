@@ -193,7 +193,7 @@ func TestRegisteredTools(t *testing.T) {
 		"auth_list_tokens", "auth_get_token", "auth_create_token", "auth_delete_token",
 		"ingredient_list", "ingredient_get",
 		"ingredient_create", "ingredient_update", "ingredient_patch", "ingredient_delete",
-		"step_list", "step_get",
+		"step_list", "step_get", "step_recipe_get",
 		"step_create", "step_update", "step_patch", "step_delete",
 		"food_list", "food_get",
 		"food_create", "food_update", "food_patch", "food_delete", "food_merge", "food_move", "food_batch_update",
@@ -272,6 +272,7 @@ func TestAllToolsRespond(t *testing.T) {
 		"auth_get_token":                 {"id": 1},
 		"ingredient_get":                 {"id": 1},
 		"step_get":                       {"id": 1},
+		"step_recipe_get":                {"recipe_id": 1},
 		"food_get":                       {"id": 1},
 		"keyword_get":                    {"id": 1},
 		"unit_get":                       {"id": 1},
@@ -529,7 +530,7 @@ func TestReadOnlyMode(t *testing.T) {
 	readOnly := toolNames(t, newTestClient(t, WithReadOnly()))
 
 	require.NotEmpty(t, full)
-	require.Len(t, readOnly, 94, "read-only mode should keep the read catalog (M1 + M3 read tools)")
+	require.Len(t, readOnly, 95, "read-only mode should keep the read catalog (M1 + M3 read tools)")
 
 	// Write-tool name shapes: CRUD verbs plus the M3 action verbs (import,
 	// ensure, attach, fix, auto_plan, create_entries, ...).

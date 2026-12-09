@@ -12,20 +12,25 @@ import (
 )
 
 func registerIngredientTools(d *deps) []toolDef {
-	listOpts := []mcpgo.ToolOption{mcpgo.WithDescription("List ingredients. Filter by recipe, food, or space. Use all=true for the full set; jq projects fields to keep output small.")}
+	listOpts := []mcpgo.ToolOption{mcpgo.WithDescription("List ingredients. Filters: food_id only (recipe_id and space_id are ignored by the API and rejected). For a recipe's ingredients use step_recipe_get; for a food's usage use food_inspect. Use all=true for the full set; jq projects fields to keep output small.")}
 	listOpts = append(listOpts, baselineListParams()...)
 	listOpts = append(listOpts,
-		mcpgo.WithInteger("recipe_id", mcpgo.Description("Filter by recipe ID")),
-		mcpgo.WithInteger("food_id", mcpgo.Description("Filter by food ID")),
-		mcpgo.WithInteger("space_id", mcpgo.Description("Filter by space ID")),
+		mcpgo.WithInteger("food_id", mcpgo.Description("Filter by food ID (the only working server-side filter)")),
+		mcpgo.WithInteger("recipe_id", mcpgo.Description("Rejected: the API ignores the recipe filter. Use step_recipe_get instead.")),
+		mcpgo.WithInteger("space_id", mcpgo.Description("Rejected: the API ignores the space filter. Use space_list or ingredient_list without it.")),
 	)
 	list := mcpgo.NewTool("ingredient_list", listOpts...)
 	listHandler := func(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
+		// The API silently ignores recipe/space filters on /api/ingredient/;
+		// returning them unfiltered is a footgun, so reject them loudly.
+		for _, key := range []string{"recipe_id", "space_id"} {
+			if _, ok := req.GetArguments()[key]; ok {
+				return errResult(fmt.Errorf("ingredient_list does not support %s: the Tandoor API ignores that filter. For a recipe's ingredients use step_recipe_get.", key)), nil
+			}
+		}
 		opts := &ingredient.ListOptions{
 			ListOptions: baseListOptions(req, d),
 			FoodID:      req.GetInt("food_id", 0),
-			RecipeID:    req.GetInt("recipe_id", 0),
-			SpaceID:     req.GetInt("space_id", 0),
 		}
 		first, err := d.Tandoor.Ingredients().List(ctx, opts)
 		if err != nil {

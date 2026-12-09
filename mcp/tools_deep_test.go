@@ -117,6 +117,15 @@ func TestAllToolsWithFullArgs(t *testing.T) {
 		if tool.Name == "property_attach_many" {
 			args["properties"] = []any{map[string]any{"property_type_name": "Calories", "amount": 100}}
 		}
+		if tool.Name == "ingredient_list" {
+			// recipe_id/space_id are rejected: the API ignores those filters.
+			delete(args, "recipe_id")
+			delete(args, "space_id")
+		}
+		if tool.Name == "step_list" {
+			// recipe_id is rejected: the API ignores that filter.
+			delete(args, "recipe_id")
+		}
 		res := callTool(t, c, tool.Name, args)
 		if strings.HasPrefix(tool.Name, "fdc_") || tool.Name == "food_fdc_attach" || tool.Name == "food_prepare" {
 			// No FDC client in this server: configuration error is correct.

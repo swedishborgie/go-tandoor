@@ -217,7 +217,7 @@ matches (the test fails when the README drifts).
 | `recipe_create` | Create a recipe from a raw Tandoor recipe payload. A top-level ingredients array is merged into the first step (Tandoor ignores it there); each step is given an ingredients array when missing. Returns the created recipe. |
 | `recipe_delete` | Delete a recipe. |
 | `recipe_delete_external` | Remove the external file reference from a recipe (keeps the recipe). |
-| `recipe_get` | Get a single recipe by ID, including ingredients, steps, and keywords. |
+| `recipe_get` | Get a single recipe by ID with keywords and its steps' ingredients attached (the recipe endpoint omits ingredients, so this composes the per-step endpoint). |
 | `recipe_list` | List recipes. Supports text query, keyword/space/book/user filters, ordering, and pagination. Use all=true for the full set; jq projects fields to keep output small. |
 | `recipe_overview` | List a lightweight overview of recipes (id, name, image only — no ingredients/steps). Supports text query; returns the full set as a single array. Use jq to project fields. |
 | `recipe_patch` | Partially update a recipe. Only fields present in data change. |
@@ -232,7 +232,7 @@ matches (the test fails when the README drifts).
 | `ingredient_create` | Unsupported — always returns an error: Tandoor's API cannot create step-linked ingredients, so this would create a standalone row that is invisible and undeletable via the API. Use recipe_add_ingredients, step_update, or recipe_update to add ingredients to a recipe's steps. |
 | `ingredient_delete` | Delete an ingredient. Fails if it is still in use. |
 | `ingredient_get` | Get a single ingredient by ID (includes its food, unit, and amount). |
-| `ingredient_list` | List ingredients. Filter by recipe, food, or space. Use all=true for the full set; jq projects fields to keep output small. |
+| `ingredient_list` | List ingredients. Filters: food_id only (recipe_id and space_id are ignored by the API and rejected). For a recipe's ingredients use step_recipe_get; for a food's usage use food_inspect. Use all=true for the full set; jq projects fields to keep output small. |
 | `ingredient_patch` | Partially update an ingredient. Only provided fields change. |
 | `ingredient_update` | Update an ingredient (full replacement). Returns the updated ingredient. |
 
@@ -242,9 +242,10 @@ matches (the test fails when the README drifts).
 | --- | --- |
 | `step_create` | Create a standalone step. Note: the API only shows steps attached to a visible recipe, so use step_update/patch/delete on steps created inside a recipe (via recipe_create/update). Returns the created step. |
 | `step_delete` | Delete a step (removes it from its recipe). |
-| `step_get` | Get a single step by ID. |
-| `step_list` | List steps. Filter by recipe. Use all=true for the full set; jq projects fields to keep output small. |
+| `step_get` | Get a single step by ID (includes its ingredients as full objects). |
+| `step_list` | List steps. Steps are NOT filtered by recipe_id (the API ignores that filter) — use step_recipe_get for a recipe's steps with ingredients. Use all=true for the full set; jq projects fields to keep output small. |
 | `step_patch` | Partially update a step. Only provided fields change. |
+| `step_recipe_get` | Get all steps of a recipe with their ingredients attached (the step list endpoint omits ingredients, so this composes the per-step endpoint). Use jq to project fields to keep output small. |
 | `step_update` | Update a step (full replacement). Returns the updated step. |
 
 #### Foods

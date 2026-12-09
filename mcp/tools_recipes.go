@@ -7,7 +7,8 @@ import (
 	mcpgo "github.com/mark3labs/mcp-go/mcp"
 
 	"github.com/swedishborgie/go-tandoor/pagination"
-	"github.com/swedishborgie/go-tandoor/recipe"
+	recipepkg "github.com/swedishborgie/go-tandoor/recipe"
+	"github.com/swedishborgie/go-tandoor/step"
 )
 
 func registerRecipeTools(d *deps) []toolDef {
@@ -22,7 +23,7 @@ func registerRecipeTools(d *deps) []toolDef {
 	)
 	list := mcpgo.NewTool("recipe_list", listOpts...)
 	listHandler := func(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
-		opts := &recipe.ListOptions{
+		opts := &recipepkg.ListOptions{
 			ListOptions:  baseListOptions(req, d),
 			KeywordIDs:   req.GetIntSlice("keyword_ids", nil),
 			SpaceID:      req.GetInt("space_id", 0),
@@ -36,7 +37,7 @@ func registerRecipeTools(d *deps) []toolDef {
 		if err != nil {
 			return errResult(err), nil
 		}
-		return listAllResult(ctx, req, first, func(page int) (*pagination.Paginated[recipe.Recipe], error) {
+		return listAllResult(ctx, req, first, func(page int) (*pagination.Paginated[recipepkg.Recipe], error) {
 			o2 := *opts
 			o2.Page = page
 			return d.Tandoor.Recipes().List(ctx, &o2)
@@ -44,7 +45,7 @@ func registerRecipeTools(d *deps) []toolDef {
 	}
 
 	get := mcpgo.NewTool("recipe_get",
-		mcpgo.WithDescription("Get a single recipe by ID, including ingredients, steps, and keywords."),
+		mcpgo.WithDescription("Get a single recipe by ID with keywords and its steps' ingredients attached (the recipe endpoint omits ingredients, so this composes the per-step endpoint)."),
 		mcpgo.WithInteger("id", mcpgo.Required(), mcpgo.Description("Recipe ID")),
 		jqParam(),
 	)
@@ -53,11 +54,22 @@ func registerRecipeTools(d *deps) []toolDef {
 		if err != nil {
 			return errResult(err), nil
 		}
-		recipe, err := d.Tandoor.Recipes().Get(ctx, id)
+		r, err := d.Tandoor.Recipes().Get(ctx, id)
 		if err != nil {
 			return errResult(err), nil
 		}
-		return jsonResultJQ(ctx, req, recipe)
+		// The recipe endpoint never embeds ingredients (they live on steps);
+		// attach each step's full ingredient set so callers get the whole
+		// recipe in one call.
+		steps, err := d.Tandoor.Steps().WithIngredientsForRecipe(ctx, id)
+		if err != nil {
+			return errResult(err), nil
+		}
+		out := struct {
+			*recipepkg.Recipe
+			StepsWithIngredients []step.Full `json:"steps"`
+		}{Recipe: r, StepsWithIngredients: steps}
+		return jsonResultJQ(ctx, req, out)
 	}
 
 	// Lightweight flat list (id, name, image) — cheap for big catalogs.
@@ -69,7 +81,7 @@ func registerRecipeTools(d *deps) []toolDef {
 	)
 	overview := mcpgo.NewTool("recipe_overview", overviewOpts...)
 	overviewHandler := func(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
-		opts := &recipe.ListOptions{ListOptions: baseListOptions(req, d)}
+		opts := &recipepkg.ListOptions{ListOptions: baseListOptions(req, d)}
 		res, err := d.Tandoor.Recipes().Flat(ctx, opts)
 		if err != nil {
 			return errResult(err), nil
@@ -99,12 +111,12 @@ func registerRecipeTools(d *deps) []toolDef {
 		if err != nil {
 			return errResult(err), nil
 		}
-		opts := &recipe.ListOptions{ListOptions: baseListOptions(req, d)}
+		opts := &recipepkg.ListOptions{ListOptions: baseListOptions(req, d)}
 		first, err := d.Tandoor.Recipes().Related(ctx, id, opts)
 		if err != nil {
 			return errResult(err), nil
 		}
-		return listAllResult(ctx, req, first, func(page int) (*pagination.Paginated[recipe.Recipe], error) {
+		return listAllResult(ctx, req, first, func(page int) (*pagination.Paginated[recipepkg.Recipe], error) {
 			o2 := *opts
 			o2.Page = page
 			return d.Tandoor.Recipes().Related(ctx, id, &o2)
@@ -333,7 +345,7 @@ func registerRecipeTools(d *deps) []toolDef {
 		if err != nil {
 			return errResult(err), nil
 		}
-		update := &recipe.BatchUpdate{Recipes: recipes}
+		update := &recipepkg.BatchUpdate{Recipes: recipes}
 		if v, err := req.RequireIntSlice("keywords_add"); err == nil {
 			update.KeywordsAdd = v
 		}
@@ -369,7 +381,7 @@ func registerRecipeTools(d *deps) []toolDef {
 		if err != nil {
 			return errResult(err), nil
 		}
-		update := &recipe.ShoppingUpdate{Ingredients: []int{}}
+		update := &recipepkg.ShoppingUpdate{Ingredients: []int{}}
 		if v, err := req.RequireInt("servings"); err == nil {
 			update.Servings = &v
 		}
@@ -403,7 +415,7 @@ func registerRecipeTools(d *deps) []toolDef {
 		if (imageURL == "") == (imageB64 == "") {
 			return errResult(fmt.Errorf("exactly one of image_url or image_base64 is required")), nil
 		}
-		img := &recipe.Image{Image: imageB64, ImageURL: imageURL}
+		img := &recipepkg.Image{Image: imageB64, ImageURL: imageURL}
 		return runWrite(func() (any, error) {
 			return d.Tandoor.Recipes().UploadImage(ctx, id, img)
 		})

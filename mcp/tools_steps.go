@@ -11,16 +11,18 @@ import (
 )
 
 func registerStepTools(d *deps) []toolDef {
-	listOpts := []mcpgo.ToolOption{mcpgo.WithDescription("List steps. Filter by recipe. Use all=true for the full set; jq projects fields to keep output small.")}
+	listOpts := []mcpgo.ToolOption{mcpgo.WithDescription("List steps. Steps are NOT filtered by recipe_id (the API ignores that filter) — use step_recipe_get for a recipe's steps with ingredients. Use all=true for the full set; jq projects fields to keep output small.")}
 	listOpts = append(listOpts, baselineListParams()...)
 	listOpts = append(listOpts,
-		mcpgo.WithInteger("recipe_id", mcpgo.Description("Filter by recipe ID")),
+		mcpgo.WithInteger("recipe_id", mcpgo.Description("Rejected: the API ignores the recipe filter on the step list endpoint. Use step_recipe_get instead.")),
 	)
 	list := mcpgo.NewTool("step_list", listOpts...)
 	listHandler := func(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
+		if _, ok := req.GetArguments()["recipe_id"]; ok {
+			return errResult(fmt.Errorf("step_list does not filter by recipe: the Tandoor API ignores the recipe filter. Use step_recipe_get instead.")), nil
+		}
 		opts := &step.ListOptions{
 			ListOptions: baseListOptions(req, d),
-			RecipeID:    req.GetInt("recipe_id", 0),
 		}
 		first, err := d.Tandoor.Steps().List(ctx, opts)
 		if err != nil {
@@ -34,7 +36,7 @@ func registerStepTools(d *deps) []toolDef {
 	}
 
 	get := mcpgo.NewTool("step_get",
-		mcpgo.WithDescription("Get a single step by ID."),
+		mcpgo.WithDescription("Get a single step by ID (includes its ingredients as full objects)."),
 		mcpgo.WithInteger("id", mcpgo.Required(), mcpgo.Description("Step ID")),
 		jqParam(),
 	)
@@ -48,6 +50,27 @@ func registerStepTools(d *deps) []toolDef {
 			return errResult(err), nil
 		}
 		return jsonResultJQ(ctx, req, res)
+	}
+
+	// step_recipe_get composes the step list and per-step endpoints: Tandoor's
+	// step list endpoint ignores recipe filters and never embeds ingredients,
+	// so this fetches each step by ID to get its full ingredient set.
+	recipeGetOpts := []mcpgo.ToolOption{
+		mcpgo.WithDescription("Get all steps of a recipe with their ingredients attached (the step list endpoint omits ingredients, so this composes the per-step endpoint). Use jq to project fields to keep output small."),
+		mcpgo.WithInteger("recipe_id", mcpgo.Required(), mcpgo.Description("Recipe ID")),
+		jqParam(),
+	}
+	recipeGet := mcpgo.NewTool("step_recipe_get", recipeGetOpts...)
+	recipeGetHandler := func(ctx context.Context, req mcpgo.CallToolRequest) (*mcpgo.CallToolResult, error) {
+		recipeID, err := req.RequireInt("recipe_id")
+		if err != nil {
+			return errResult(err), nil
+		}
+		steps, err := d.Tandoor.Steps().WithIngredientsForRecipe(ctx, recipeID)
+		if err != nil {
+			return errResult(err), nil
+		}
+		return jsonResultJQ(ctx, req, steps)
 	}
 
 	// --- writes ---
@@ -161,6 +184,7 @@ func registerStepTools(d *deps) []toolDef {
 	return []toolDef{
 		{tool: list, handler: listHandler},
 		{tool: get, handler: getHandler},
+		{tool: recipeGet, handler: recipeGetHandler},
 		{tool: stCreate, handler: stCreateHandler, write: true},
 		{tool: stUpdate, handler: stUpdateHandler, write: true},
 		{tool: stPatch, handler: stPatchHandler, write: true},
