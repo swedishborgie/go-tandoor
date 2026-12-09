@@ -248,25 +248,33 @@ func candidateMode(ctx context.Context, fdcClient *fdc.Client, name string, limi
 // macroGate checks that every gate nutrient carries a non-zero amount and
 // returns the per-100-g values found.
 //
-// Nutrients arrive in two shapes: flat abridged rows ({"number": 1008}) and
-// the nested form FDC actually sends on search results
-// ({"nutrient": {"id": 1008, "number": "208"}}), where the numeric nutrient
-// ID lives on nutrient.id and nutrient.number is an NDB code string. Match
-// on the numeric ID from either shape.
+// Nutrients arrive in several shapes: flat abridged rows ({"number": 1008,
+// "amount": 158}), the nested form ({"nutrient": {"id": 1008}}), and FDC
+// search results without a format param ({"nutrientId": 1008, "value": 158}).
+// In the nested forms the numeric nutrient ID lives on nutrient.id or
+// nutrientId; the string number/nutrientNumber is an NDB code and is not
+// comparable to FDC nutrient IDs. Match on the numeric ID from any shape.
 func macroGate(nutrients []fdc.AbridgedFoodNutrient) (bool, map[string]float64) {
 	byNumber := make(map[uint]*float64, len(nutrients))
 	for _, n := range nutrients {
-		if n.Amount == nil {
+		amount := n.Amount
+		if amount == nil {
+			amount = n.Value
+		}
+		if amount == nil {
 			continue
 		}
 		id := n.Number
 		if n.Nutrient != nil && n.Nutrient.ID != 0 {
 			id = n.Nutrient.ID
 		}
+		if n.NutrientID != 0 {
+			id = n.NutrientID
+		}
 		if id == 0 {
 			continue
 		}
-		v := *n.Amount
+		v := *amount
 		byNumber[id] = &v
 	}
 	ok := true

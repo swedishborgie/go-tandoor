@@ -65,6 +65,32 @@ func TestMacroGate_RealFDCSearchShape(t *testing.T) {
 	assert.InDelta(t, 30.9, candidates[0].Macros["carbohydrates"], 1e-9)
 }
 
+// TestMacroGate_DCFFaultSearchShape covers FDC search results with no
+// format param, which use camelCase keys: nutrientId (numeric),
+// nutrientNumber (string NDB code), and value (instead of amount).
+func TestMacroGate_DCFFaultSearchShape(t *testing.T) {
+	search := map[string]any{
+		"fdcId":       2705386,
+		"dataType":    "Survey (FNDDS)",
+		"description": "Milk, reduced fat (2%)",
+		"score":       100.0,
+		"foodNutrients": []map[string]any{
+			{"nutrientId": 1008, "nutrientNumber": "208", "nutrientName": "Energy (Atwater General Factors)", "unitName": "KCAL", "value": 50.0},
+			{"nutrientId": 1003, "nutrientNumber": "203", "nutrientName": "Protein", "unitName": "G", "value": 3.36},
+			{"nutrientId": 1004, "nutrientNumber": "204", "nutrientName": "Total lipid (fat)", "unitName": "G", "value": 1.9},
+			{"nutrientId": 1005, "nutrientNumber": "205", "nutrientName": "Carbohydrate, by difference", "unitName": "G", "value": 4.8},
+		},
+	}
+
+	fdcClient := newFakeFDC(t, []map[string]any{search})
+	_, candidates, err := candidateMode(context.Background(), fdcClient, "milk", 8)
+	require.NoError(t, err)
+	require.Len(t, candidates, 1)
+	assert.True(t, candidates[0].MacroOK, "gate must pass for the camelCase default-format shape")
+	assert.InDelta(t, 50.0, candidates[0].Macros["calories"], 1e-9)
+	assert.InDelta(t, 3.36, candidates[0].Macros["protein"], 1e-9)
+}
+
 // TestMacroGate_RealShape_ZeroAmountStillFails keeps the gate strict: a
 // nested-shape nutrient with a zero amount must fail the 4-macro check.
 func TestMacroGate_RealShape_ZeroAmountStillFails(t *testing.T) {

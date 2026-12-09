@@ -252,11 +252,15 @@ type FoodNutrient struct {
 
 // AbridgedFoodNutrient is the reduced nutrient record in abridged responses.
 //
-// Two shapes occur on the wire: the flat abridged form ({"number": 1008,
-// "name": "Energy", ...}) and the nested form returned inside search
-// results ({"nutrient": {"id": 1008, "number": "208", "name": "Energy"}}).
-// In the nested form the numeric nutrient ID is Nutrient.ID; the string
-// Number is the NDB code and is not comparable to FDC nutrient IDs.
+// Three shapes occur on the wire:
+//   - flat abridged: {"number": 1008, "name": "Energy", "amount": 158}
+//   - nested: {"nutrient": {"id": 1008, "number": "208"}, "amount": 158}
+//   - search results without a format param (FDC's default): {"nutrientId":
+//     1008, "nutrientNumber": "208", "nutrientName": "Energy", "value": 158}
+//
+// In the nested forms the numeric nutrient ID is Nutrient.ID / NutrientID;
+// the string Number/NutrientNumber is the NDB code and is not comparable
+// to FDC nutrient IDs.
 type AbridgedFoodNutrient struct {
 	Number                uint         `json:"number,omitempty"`
 	Name                  string       `json:"name,omitempty"`
@@ -265,6 +269,12 @@ type AbridgedFoodNutrient struct {
 	DerivationCode        string       `json:"derivationCode,omitempty"`
 	DerivationDescription string       `json:"derivationDescription,omitempty"`
 	Nutrient              *NutrientRef `json:"nutrient,omitempty"`
+	// NutrientID/NutrientName/Value are the camelCase fields FDC sends in
+	// search results when no format is requested (the default abridged
+	// format).
+	NutrientID   uint     `json:"nutrientId,omitempty"`
+	NutrientName string   `json:"nutrientName,omitempty"`
+	Value        *float64 `json:"value,omitempty"`
 }
 
 // NutrientRef is the nested nutrient descriptor inside search-result
