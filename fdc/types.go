@@ -251,13 +251,30 @@ type FoodNutrient struct {
 }
 
 // AbridgedFoodNutrient is the reduced nutrient record in abridged responses.
+//
+// Two shapes occur on the wire: the flat abridged form ({"number": 1008,
+// "name": "Energy", ...}) and the nested form returned inside search
+// results ({"nutrient": {"id": 1008, "number": "208", "name": "Energy"}}).
+// In the nested form the numeric nutrient ID is Nutrient.ID; the string
+// Number is the NDB code and is not comparable to FDC nutrient IDs.
 type AbridgedFoodNutrient struct {
-	Number                uint     `json:"number,omitempty"`
-	Name                  string   `json:"name,omitempty"`
-	Amount                *float64 `json:"amount,omitempty"`
-	UnitName              string   `json:"unitName,omitempty"`
-	DerivationCode        string   `json:"derivationCode,omitempty"`
-	DerivationDescription string   `json:"derivationDescription,omitempty"`
+	Number                uint         `json:"number,omitempty"`
+	Name                  string       `json:"name,omitempty"`
+	Amount                *float64     `json:"amount,omitempty"`
+	UnitName              string       `json:"unitName,omitempty"`
+	DerivationCode        string       `json:"derivationCode,omitempty"`
+	DerivationDescription string       `json:"derivationDescription,omitempty"`
+	Nutrient              *NutrientRef `json:"nutrient,omitempty"`
+}
+
+// NutrientRef is the nested nutrient descriptor inside search-result
+// nutrients. ID is the numeric nutrient ID (1008 = energy); Number is the
+// string NDB code.
+type NutrientRef struct {
+	ID       uint   `json:"id,omitempty"`
+	Number   string `json:"number,omitempty"`
+	Name     string `json:"name,omitempty"`
+	UnitName string `json:"unitName,omitempty"`
 }
 
 // Nutrient describes a nutrient definition.

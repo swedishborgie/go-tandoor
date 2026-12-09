@@ -140,7 +140,10 @@ func Prepare(ctx context.Context, c *tandoor.Client, fdcClient *fdc.Client, opts
 			return res, nil
 		}
 
-		// Apply the FDC ID override before attaching.
+		// Apply the FDC ID override before attaching. Send only the writable
+		// field: Tandoor's food PATCH rejects payloads carrying read-only
+		// fields (id, full_name) and silently ignores empty ones, so a full
+		// Food object here can fail or no-op the update.
 		if opts.FDCID != nil && (existing.FDCID == nil || *existing.FDCID != *opts.FDCID) {
 			updated, err := c.Foods().Patch(ctx, &food.Food{ID: existing.ID, FDCID: opts.FDCID})
 			if err != nil {
@@ -244,14 +247,27 @@ func candidateMode(ctx context.Context, fdcClient *fdc.Client, name string, limi
 
 // macroGate checks that every gate nutrient carries a non-zero amount and
 // returns the per-100-g values found.
+//
+// Nutrients arrive in two shapes: flat abridged rows ({"number": 1008}) and
+// the nested form FDC actually sends on search results
+// ({"nutrient": {"id": 1008, "number": "208"}}), where the numeric nutrient
+// ID lives on nutrient.id and nutrient.number is an NDB code string. Match
+// on the numeric ID from either shape.
 func macroGate(nutrients []fdc.AbridgedFoodNutrient) (bool, map[string]float64) {
 	byNumber := make(map[uint]*float64, len(nutrients))
 	for _, n := range nutrients {
 		if n.Amount == nil {
 			continue
 		}
+		id := n.Number
+		if n.Nutrient != nil && n.Nutrient.ID != 0 {
+			id = n.Nutrient.ID
+		}
+		if id == 0 {
+			continue
+		}
 		v := *n.Amount
-		byNumber[n.Number] = &v
+		byNumber[id] = &v
 	}
 	ok := true
 	macros := map[string]float64{}

@@ -86,9 +86,49 @@ func (s *Service) Update(ctx context.Context, f *Food) (*Food, error) {
 }
 
 // Patch performs a partial update of a food.
+//
+// The body is sent as a generic map so only fields explicitly set on the
+// struct are included: Tandoor's food PATCH rejects payloads carrying
+// read-only fields (id, full_name) and ignores empty ones, so marshaling
+// the full Food object can fail or silently no-op the update.
 func (s *Service) Patch(ctx context.Context, f *Food) (*Food, error) {
+	payload := map[string]any{}
+	if f.Name != "" {
+		payload["name"] = f.Name
+	}
+	if f.PluralName != "" {
+		payload["plural_name"] = f.PluralName
+	}
+	if f.Description != "" {
+		payload["description"] = f.Description
+	}
+	if f.Shopping != "" {
+		payload["shopping"] = f.Shopping
+	}
+	if f.Properties != nil {
+		payload["properties"] = f.Properties
+	}
+	if f.PropertiesFoodAmount != nil {
+		payload["properties_food_amount"] = f.PropertiesFoodAmount
+	}
+	if f.PropertiesFoodUnit != nil {
+		payload["properties_food_unit"] = f.PropertiesFoodUnit
+	}
+	if f.FDCID != nil {
+		payload["fdc_id"] = *f.FDCID
+	}
+	if f.IgnoreShopping {
+		payload["ignore_shopping"] = f.IgnoreShopping
+	}
+	if f.OpenDataSlug != "" {
+		payload["open_data_slug"] = f.OpenDataSlug
+	}
+	if f.Parent != 0 {
+		payload["parent"] = f.Parent
+	}
+
 	var result Food
-	if err := s.exec.DoJSON(ctx, "PATCH", fmt.Sprintf("api/food/%d/", f.ID), f, &result); err != nil {
+	if err := s.exec.DoJSON(ctx, "PATCH", fmt.Sprintf("api/food/%d/", f.ID), payload, &result); err != nil {
 		return nil, err
 	}
 	return &result, nil
