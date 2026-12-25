@@ -519,7 +519,10 @@ func normalizeCreateData(data map[string]any) {
 }
 
 // parseIngredientObjects converts a raw ingredients argument into validated
-// ingredient objects (food_id required on each).
+// ingredient objects in Tandoor's wire shape: flat food_id/unit_id keys are
+// rewritten to the nested `food`/`unit` references the IngredientSerializer
+// requires (bare IDs; the API expands them server-side). Other fields pass
+// through untouched.
 func parseIngredientObjects(v any, required bool) ([]map[string]any, error) {
 	raw, _ := v.([]any)
 	if required && len(raw) == 0 {
@@ -531,21 +534,60 @@ func parseIngredientObjects(v any, required bool) ([]map[string]any, error) {
 		if !ok {
 			return nil, fmt.Errorf("ingredients[%d] must be an object", i)
 		}
-		if _, has := m["food_id"]; !has {
+		ing := make(map[string]any, len(m))
+		for k, val := range m {
+			switch k {
+			case "food_id":
+				if _, has := ing["food"]; !has {
+					ing["food"] = val
+				}
+			case "unit_id":
+				if _, has := ing["unit"]; !has {
+					ing["unit"] = val
+				}
+			default:
+				ing[k] = val
+			}
+		}
+		if _, has := ing["food"]; !has {
 			return nil, fmt.Errorf("ingredients[%d] requires food_id", i)
 		}
-		out = append(out, m)
+		out = append(out, ing)
 	}
 	return out, nil
 }
 
 // ingredientKey is the idempotency key for recipe_add_ingredients dedup:
-// food + unit + amount + no_amount + note.
+// food + unit + amount + no_amount + note. Entries may carry food/unit as
+// either a bare ID (wire shape after parseIngredientObjects) or an object,
+// and stored entries use the API's full-object shape, so both are resolved.
 func ingredientKey(m map[string]any) string {
-	food, _ := m["food_id"].(float64)
-	unit, _ := m["unit_id"].(float64)
+	food := refID(m["food"])
+	if food == 0 {
+		food = refID(m["food_id"])
+	}
+	unit := refID(m["unit"])
+	if unit == 0 {
+		unit = refID(m["unit_id"])
+	}
 	amount, _ := m["amount"].(float64)
 	noAmount, _ := m["no_amount"].(bool)
 	note, _ := m["note"].(string)
 	return fmt.Sprintf("%g|%g|%v|%v|%s", food, unit, amount, noAmount, note)
+}
+
+// refID extracts an ID from a reference field: a bare number (float64 or
+// int) or an object with an "id" key; 0 when neither is present.
+func refID(v any) float64 {
+	switch n := v.(type) {
+	case float64:
+		return n
+	case int:
+		return float64(n)
+	case map[string]any:
+		if id, ok := n["id"].(float64); ok {
+			return id
+		}
+	}
+	return 0
 }

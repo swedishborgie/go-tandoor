@@ -118,6 +118,62 @@ func TestRecipeAddIngredients_AppendsAndSkipsDuplicates(t *testing.T) {
 	require.Len(t, ings, 2)
 }
 
+// TestRecipeAddIngredients_WireShape pins the payload Tandoor's
+// IngredientSerializer actually accepts: flat food_id/unit_id keys must be
+// rewritten to nested `food`/`unit` references (bare IDs), and dedup must
+// match entries in either shape (stored objects vs. freshly parsed refs).
+func TestRecipeAddIngredients_WireShape(t *testing.T) {
+	fake := &recipeFake{recipe: map[string]any{
+		"id":   1,
+		"name": "Pancakes",
+		"steps": []any{map[string]any{
+			"name": "Mix",
+			"ingredients": []any{map[string]any{
+				"food": map[string]any{"id": float64(5)},
+				"unit": map[string]any{"id": float64(7)},
+				"amount": float64(2),
+			}},
+		}},
+	}}
+	c := newRecipeFakeClient(t, fake)
+
+	res := callTool(t, c, "recipe_add_ingredients", map[string]any{
+		"recipe_id":   1,
+		"ingredients": []any{map[string]any{"food_id": 5, "amount": 2, "unit_id": 7}},
+	})
+	require.False(t, res.IsError, resultText(t, res))
+	require.Contains(t, resultText(t, res), `"added":0`)
+
+	// The stored entry must keep its original object shape.
+	steps := stepsOf(t, fake.lastBody)
+	ings, _ := steps[0]["ingredients"].([]any)
+	require.Len(t, ings, 1)
+	stored, _ := ings[0].(map[string]any)
+	foodObj, ok := stored["food"].(map[string]any)
+	require.True(t, ok, "stored ingredient keeps the food object")
+	require.EqualValues(t, 5, foodObj["id"])
+
+	// A new entry is sent with nested refs, not flat food_id/unit_id.
+	res = callTool(t, c, "recipe_add_ingredients", map[string]any{
+		"recipe_id":   1,
+		"ingredients": []any{map[string]any{"food_id": 9, "amount": 1}},
+	})
+	require.False(t, res.IsError, resultText(t, res))
+	require.Contains(t, resultText(t, res), `"added":1`)
+
+	steps = stepsOf(t, fake.lastBody)
+	ings, _ = steps[0]["ingredients"].([]any)
+	require.Len(t, ings, 2)
+	newIng, _ := ings[1].(map[string]any)
+	_, hasFlat := newIng["food_id"]
+	require.False(t, hasFlat, "flat food_id must not reach the API")
+	foodRef, ok := newIng["food"].(float64)
+	require.True(t, ok, "food sent as a bare ID ref")
+	require.InEpsilon(t, 9, foodRef, 1e-9)
+	_, hasUnit := newIng["unit"]
+	require.False(t, hasUnit, "unit omitted when not provided")
+}
+
 func TestRecipeAddIngredients_CreatesFirstStep(t *testing.T) {
 	fake := &recipeFake{recipe: map[string]any{"id": 1, "name": "Pancakes"}}
 	c := newRecipeFakeClient(t, fake)
