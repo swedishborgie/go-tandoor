@@ -6,6 +6,7 @@ import (
 
 	"github.com/swedishborgie/go-tandoor"
 	"github.com/swedishborgie/go-tandoor/fdc"
+	"github.com/swedishborgie/go-tandoor/food"
 	"github.com/swedishborgie/go-tandoor/property"
 )
 
@@ -70,15 +71,21 @@ func AttachFDCProperties(ctx context.Context, c *tandoor.Client, fdcClient *fdc.
 		return nil, err
 	}
 
-	// Map each FDC nutrient to the property type that carries it.
+	// Map each FDC nutrient to the property type that carries it. The key is
+	// the numeric nutrient ID (1008 = energy): in the full format it lives on
+	// Nutrient.ID, not on the row's own ID (which is a food-nutrient row id).
 	fdcByID := make(map[uint]fdc.FoodNutrient, len(fdcFood.FoodNutrients))
 	for _, n := range fdcFood.FoodNutrients {
-		if n.Amount != nil && n.Nutrient != nil {
-			fdcByID[n.ID] = n
+		if n.Amount != nil && n.Nutrient != nil && n.Nutrient.ID != 0 {
+			fdcByID[n.Nutrient.ID] = n
 		}
 	}
 
 	res := &FdcAttachResult{FoodID: opts.FoodID, FDCID: fdcID, Attached: []FdcAttachedProperty{}, ActionsTaken: []string{}}
+	// Build the PATCH payload from a copy carrying only writable fields:
+	// Tandoor's food PATCH rejects bodies that include read-only fields
+	// (name, id, full_name), and attaching properties must never send them.
+	patchFood := fdcWritableCopy(f)
 	changed := false
 	for _, t := range types {
 		if t.FDCID == nil {
@@ -91,16 +98,16 @@ func AttachFDCProperties(ctx context.Context, c *tandoor.Client, fdcClient *fdc.
 		amount := *n.Amount
 		// Update in place if the food already has this property type, else append.
 		var existing *property.Property
-		for i := range f.Properties {
-			if f.Properties[i].Type.ID == t.ID {
-				existing = &f.Properties[i]
+		for i := range patchFood.Properties {
+			if patchFood.Properties[i].Type.ID == t.ID {
+				existing = &patchFood.Properties[i]
 				break
 			}
 		}
 		if existing != nil {
 			existing.PropertyAmount = &amount
 		} else {
-			f.Properties = append(f.Properties, property.Property{Type: t, PropertyAmount: &amount})
+			patchFood.Properties = append(patchFood.Properties, property.Property{Type: t, PropertyAmount: &amount})
 		}
 		action := "created"
 		if existing != nil {
@@ -109,7 +116,7 @@ func AttachFDCProperties(ctx context.Context, c *tandoor.Client, fdcClient *fdc.
 		res.Attached = append(res.Attached, FdcAttachedProperty{
 			PropertyTypeID: t.ID,
 			Name:           t.Name,
-			FDCID:          n.ID,
+			FDCID:          n.Nutrient.ID,
 			Amount:         amount,
 			Action:         action,
 		})
@@ -126,14 +133,30 @@ func AttachFDCProperties(ctx context.Context, c *tandoor.Client, fdcClient *fdc.
 	}
 
 	// Single food PATCH with the full properties array + per-100 basis.
-	basis, err := applyPer100(ctx, c, f, opts.Per100Amount, opts.Per100UnitID)
+	basis, err := applyPer100(ctx, c, patchFood, opts.Per100Amount, opts.Per100UnitID)
 	if err != nil {
 		return res, err
 	}
 	res.Per100 = basis
-	if _, err := c.Foods().Patch(ctx, f); err != nil {
+	if _, err := c.Foods().Patch(ctx, patchFood); err != nil {
 		return res, fmt.Errorf("patch food %d: %w", opts.FoodID, err)
 	}
-	res.ActionsTaken = append(res.ActionsTaken, fmt.Sprintf("food_properties_patched(%d)", len(f.Properties)))
+	res.ActionsTaken = append(res.ActionsTaken, fmt.Sprintf("food_properties_patched(%d)", len(patchFood.Properties)))
 	return res, nil
+}
+
+// fdcWritableCopy clones a food for PATCH, carrying only fields Tandoor's
+// food PATCH accepts. Read-only fields (id, name, full_name, description,
+// shopping) are dropped: the strict-API fake and live Tandoor both reject
+// PATCH bodies that include them.
+func fdcWritableCopy(f *food.Food) *food.Food {
+	out := &food.Food{
+		ID:         f.ID, // needed for the PATCH URL; omitted from the body by Service.Patch
+		Properties: append([]property.Property(nil), f.Properties...),
+	}
+	if f.FDCID != nil {
+		fid := *f.FDCID
+		out.FDCID = &fid
+	}
+	return out
 }

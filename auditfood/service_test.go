@@ -317,11 +317,14 @@ func newFakeFDC(t *testing.T, foods []map[string]any) *fdc.Client {
 	return c
 }
 
+// fdcFoodJSON mirrors the real FDC full format: the food-nutrient row id
+// differs from the numeric nutrient id (1600182 vs 1008), so attach code
+// must key on Nutrient.ID, not the row ID.
 var fdcFoodJSON = map[string]any{
 	"fdcId": 172828, "dataType": "ND", "description": "Pasta, cooked",
 	"foodNutrients": []map[string]any{
-		{"id": 2085, "amount": 158.1, "nutrient": map[string]any{"id": 2085, "name": "Energy"}},
-		{"id": 203, "amount": 5.75, "nutrient": map[string]any{"id": 203, "name": "Protein"}},
+		{"id": 1600182, "amount": 158.1, "nutrient": map[string]any{"id": 1008, "name": "Energy"}},
+		{"id": 1600183, "amount": 5.75, "nutrient": map[string]any{"id": 1003, "name": "Protein"}},
 	},
 }
 
@@ -777,10 +780,10 @@ func TestAttach_Errors(t *testing.T) {
 func TestAttachFDCProperties(t *testing.T) {
 	f := newFakeTandoor()
 	f.units = []unit.Unit{gramUnit(1)}
-	fdcID2085 := 2085
+	fdcEnergy := 1008
 	f.propTypes = []property.Type{
-		{ID: 10, Name: "Energy", FDCID: &fdcID2085},
-		{ID: 11, Name: "Protein", FDCID: intPtr(203)},
+		{ID: 10, Name: "Energy", FDCID: &fdcEnergy},
+		{ID: 11, Name: "Protein", FDCID: intPtr(1003)},
 	}
 	fo := f.addFood("Pasta")
 	fo.FDCID = intPtr(172828)
@@ -799,8 +802,8 @@ func TestAttachFDCProperties(t *testing.T) {
 func TestAttachFDCProperties_DryRun(t *testing.T) {
 	f := newFakeTandoor()
 	f.units = []unit.Unit{gramUnit(1)}
-	fdcID2085 := 2085
-	f.propTypes = []property.Type{{ID: 10, Name: "Energy", FDCID: &fdcID2085}}
+	fdcEnergy := 1008
+	f.propTypes = []property.Type{{ID: 10, Name: "Energy", FDCID: &fdcEnergy}}
 	fo := f.addFood("Pasta")
 	fo.FDCID = intPtr(172828)
 	c := f.start(t)

@@ -67,8 +67,8 @@ func TestPrepare_CreateWithFDCID(t *testing.T) {
 	f := newFakeTandoor()
 	f.units = []unit.Unit{gramUnit(7)}
 	f.propTypes = []property.Type{
-		{ID: 10, Name: "Energy", Unit: "kcal", FDCID: iPtr(2085)},
-		{ID: 11, Name: "Protein", Unit: "g", FDCID: iPtr(203)},
+		{ID: 10, Name: "Energy", Unit: "kcal", FDCID: iPtr(1008)},
+		{ID: 11, Name: "Protein", Unit: "g", FDCID: iPtr(1003)},
 	}
 	c := f.start(t)
 	fdc := newFakeFDC(t, nil)
@@ -92,7 +92,7 @@ func TestPrepare_CreateWithFDCID(t *testing.T) {
 func TestPrepare_ExistingSetsFDCIDAndAttaches(t *testing.T) {
 	f := newFakeTandoor()
 	f.units = []unit.Unit{gramUnit(7)}
-	f.propTypes = []property.Type{{ID: 10, Name: "Energy", Unit: "kcal", FDCID: iPtr(2085)}}
+	f.propTypes = []property.Type{{ID: 10, Name: "Energy", Unit: "kcal", FDCID: iPtr(1008)}}
 	existing := f.addFood("Pasta")
 	c := f.start(t)
 	fdc := newFakeFDC(t, nil)
@@ -321,7 +321,7 @@ func TestFetchUnitsAndGramID(t *testing.T) {
 func TestPrepare_ExistingWithFDCID_NoOverride(t *testing.T) {
 	f := newFakeTandoor()
 	f.units = []unit.Unit{gramUnit(7)}
-	f.propTypes = []property.Type{{ID: 10, Name: "Energy", Unit: "kcal", FDCID: iPtr(2085)}}
+	f.propTypes = []property.Type{{ID: 10, Name: "Energy", Unit: "kcal", FDCID: iPtr(1008)}}
 	existing := f.addFood("Pasta")
 	existing.FDCID = iPtr(999)
 	c := f.start(t)
